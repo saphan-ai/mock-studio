@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A neutral example service for the SOAP mock: charge an account, look a charge up.
+  Every name and value is fictional. The ex: elements are the mock's own extension: they hold the
+  messages the mock answers with, because WSDL itself declares message shapes but no sample values.
+-->
+<wsdl:definitions name="ChargeService"
+    targetNamespace="urn:example:charge:v1"
+    xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/"
+    xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/"
+    xmlns:soap12="http://schemas.xmlsoap.org/wsdl/soap12/"
+    xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+    xmlns:tns="urn:example:charge:v1"
+    xmlns:ex="urn:mock-studio:wsdl-example:v1">
+
+  <wsdl:types>
+    <xsd:schema targetNamespace="urn:example:charge:v1" elementFormDefault="qualified">
+      <xsd:element name="ChargeRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="accountRef" type="xsd:string"/>
+            <xsd:element name="amount" type="xsd:decimal"/>
+            <xsd:element name="currency" type="xsd:string"/>
+            <xsd:element name="accessToken" type="xsd:string" minOccurs="0"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="ChargeResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="transactionId" type="xsd:string"/>
+            <xsd:element name="status" type="xsd:string"/>
+            <xsd:element name="balanceAfter" type="xsd:decimal"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="QueryChargeRequest">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="transactionId" type="xsd:string"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="QueryChargeResponse">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="transactionId" type="xsd:string"/>
+            <xsd:element name="status" type="xsd:string"/>
+            <xsd:element name="amount" type="xsd:decimal"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+      <xsd:element name="InsufficientBalanceFault">
+        <xsd:complexType>
+          <xsd:sequence>
+            <xsd:element name="requested" type="xsd:decimal"/>
+            <xsd:element name="available" type="xsd:decimal"/>
+          </xsd:sequence>
+        </xsd:complexType>
+      </xsd:element>
+    </xsd:schema>
+  </wsdl:types>
+
+  <wsdl:message name="ChargeRequest"><wsdl:part name="parameters" element="tns:ChargeRequest"/></wsdl:message>
+  <wsdl:message name="ChargeResponse"><wsdl:part name="parameters" element="tns:ChargeResponse"/></wsdl:message>
+  <wsdl:message name="QueryChargeRequest"><wsdl:part name="parameters" element="tns:QueryChargeRequest"/></wsdl:message>
+  <wsdl:message name="QueryChargeResponse"><wsdl:part name="parameters" element="tns:QueryChargeResponse"/></wsdl:message>
+  <wsdl:message name="InsufficientBalance"><wsdl:part name="detail" element="tns:InsufficientBalanceFault"/></wsdl:message>
+
+  <wsdl:portType name="ChargePort">
+    <wsdl:operation name="Charge">
+      <wsdl:input message="tns:ChargeRequest"/>
+      <wsdl:output message="tns:ChargeResponse"/>
+      <wsdl:fault name="InsufficientBalance" message="tns:InsufficientBalance"/>
+    </wsdl:operation>
+    <wsdl:operation name="QueryCharge">
+      <wsdl:input message="tns:QueryChargeRequest"/>
+      <wsdl:output message="tns:QueryChargeResponse"/>
+    </wsdl:operation>
+  </wsdl:portType>
+
+  <wsdl:binding name="ChargeSoap11" type="tns:ChargePort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="Charge">
+      <soap:operation soapAction="urn:example:charge:v1/Charge"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+      <wsdl:fault name="InsufficientBalance"><soap:fault name="InsufficientBalance" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="QueryCharge">
+      <soap:operation soapAction="urn:example:charge:v1/QueryCharge"/>
+      <wsdl:input><soap:body use="literal"/></wsdl:input>
+      <wsdl:output><soap:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:binding name="ChargeSoap12" type="tns:ChargePort">
+    <soap12:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="Charge">
+      <soap12:operation soapAction="urn:example:charge:v1/Charge"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+      <wsdl:fault name="InsufficientBalance"><soap12:fault name="InsufficientBalance" use="literal"/></wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="QueryCharge">
+      <soap12:operation soapAction="urn:example:charge:v1/QueryCharge"/>
+      <wsdl:input><soap12:body use="literal"/></wsdl:input>
+      <wsdl:output><soap12:body use="literal"/></wsdl:output>
+    </wsdl:operation>
+  </wsdl:binding>
+
+  <wsdl:service name="ChargeService">
+    <wsdl:port name="ChargeSoap11" binding="tns:ChargeSoap11"><soap:address location="http://example.invalid/soap"/></wsdl:port>
+    <wsdl:port name="ChargeSoap12" binding="tns:ChargeSoap12"><soap12:address location="http://example.invalid/soap"/></wsdl:port>
+  </wsdl:service>
+
+  <ex:example message="ChargeResponse">
+    <ChargeResponse xmlns="urn:example:charge:v1">
+      <transactionId>txn-example-0001</transactionId>
+      <status>CHARGED</status>
+      <balanceAfter>15.50</balanceAfter>
+    </ChargeResponse>
+  </ex:example>
+  <ex:example message="QueryChargeResponse">
+    <QueryChargeResponse xmlns="urn:example:charge:v1">
+      <transactionId>txn-example-0001</transactionId>
+      <status>CHARGED</status>
+      <amount>4.50</amount>
+    </QueryChargeResponse>
+  </ex:example>
+  <ex:fault name="InsufficientBalance" code="Client" reason="The balance is too low for this charge.">
+    <InsufficientBalanceFault xmlns="urn:example:charge:v1">
+      <requested>4.50</requested>
+      <available>1.00</available>
+    </InsufficientBalanceFault>
+  </ex:fault>
+</wsdl:definitions>

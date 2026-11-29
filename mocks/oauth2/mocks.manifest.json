@@ -1,0 +1,47 @@
+{
+  "contract": "mocks.adapter/v1",
+  "name": "oauth2-mock",
+  "version": "0.1.0",
+  "description": "An OAuth 2.0 token endpoint (RFC 6749 client credentials) that signs tokens with a key made at start, publishes it as a JWKS, can take the token subject from an enrichment header, and hands out per-run client secrets through the control surface.",
+  "protocols": ["http"],
+  "control": { "url": "http://127.0.0.1:9100" },
+  "settings": [
+    {
+      "name": "header_enrichment",
+      "type": "boolean",
+      "default": false,
+      "scope": "run",
+      "description": "When on, a token request that carries the X-Enriched-Subject header gets a token whose subject is that header's value; when off the header is ignored. The client must still authenticate with its secret."
+    },
+    {
+      "name": "clients",
+      "type": "string",
+      "default": "test-client",
+      "scope": "run",
+      "description": "Comma-separated names of the test clients this run knows, 1 to 8 names of lower-case letters, digits, dot, underscore or hyphen. Each gets a new secret, shown only by the control surface, whenever the setting is set. The secrets are never in this file."
+    },
+    {
+      "name": "error_status",
+      "type": "integer",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 599,
+      "scope": "run",
+      "description": "HTTP status every request to the run's listener is answered with instead of its normal result; 0 turns it off. Values 1 to 99 are refused.",
+      "effect": { "protocol": "http", "value": 503, "expect": { "http_status": 503 } }
+    },
+    {
+      "name": "latency_ms",
+      "type": "integer",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000,
+      "scope": "run",
+      "description": "Milliseconds every request waits before it is answered; 0 turns it off."
+    }
+  ],
+  "safe_fields": ["method", "path", "grant_type", "client_id", "scope"],
+  "conformance": {
+    "probe": { "http": { "method": "GET", "path": "/.well-known/jwks.json" } }
+  }
+}

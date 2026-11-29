@@ -1,0 +1,37 @@
+{
+  "contract": "mocks.adapter/v1",
+  "name": "soap-mock",
+  "version": "0.1.0",
+  "description": "A SOAP 1.1 and 1.2 service driven by a WSDL 1.1 document, with a bundled neutral charge service and a declared insufficient-balance fault, for testing SOAP clients.",
+  "protocols": ["http"],
+  "control": { "url": "http://127.0.0.1:9100" },
+  "settings": [
+    {
+      "name": "insufficient_balance",
+      "type": "boolean",
+      "default": false,
+      "scope": "run",
+      "description": "Answer every operation that declares an InsufficientBalance fault with that fault (HTTP 500, SOAP 1.1 faultcode or SOAP 1.2 Code); false turns it off.",
+      "effect": { "protocol": "http", "value": true, "expect": { "http_status": 500 } }
+    },
+    {
+      "name": "latency_ms",
+      "type": "integer",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000,
+      "scope": "run",
+      "description": "Milliseconds every SOAP call waits before it is answered; 0 turns it off."
+    }
+  ],
+  "safe_fields": ["method", "path", "soap_version", "operation", "parameters"],
+  "conformance": {
+    "probe": {
+      "http": {
+        "method": "POST",
+        "path": "/soap",
+        "body": "<?xml version=\"1.0\"?><soapenv:Envelope xmlns:soapenv=\"http://schemas.xmlsoap.org/soap/envelope/\"><soapenv:Body><c:ChargeRequest xmlns:c=\"urn:example:charge:v1\"><c:accountRef>acct-example-1</c:accountRef><c:amount>4.50</c:amount><c:currency>EUR</c:currency></c:ChargeRequest></soapenv:Body></soapenv:Envelope>"
+      }
+    }
+  }
+}
