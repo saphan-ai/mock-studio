@@ -1,0 +1,20 @@
+{
+  "name": "oidc-mock",
+  "version": "0.1.0",
+  "private": true,
+  "description": "An OpenID Connect and OAuth 2.0 provider mock for mocks.adapter/v1.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "tsc && node --test \"dist/test/*.test.js\"",
+    "serve": "node dist/src/main.js serve --control 127.0.0.1:19100"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  }
+}

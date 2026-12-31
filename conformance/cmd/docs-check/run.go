@@ -5,15 +5,14 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
+
+	"github.com/saphan-ai/mock-studio/conformance/internal/runner"
 )
 
 const loopbackDenied = "UNRUN: loopback denied on this host"
@@ -30,16 +29,6 @@ type Options struct {
 type Outcome struct {
 	Pass, Fail, Unrun int
 	Findings          []Finding
-}
-
-// LoopbackAllowed reports whether this host lets a process listen on loopback, with the error when it does not.
-func LoopbackAllowed() (bool, error) {
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return false, err
-	}
-	l.Close()
-	return true, nil
 }
 
 // Fresh makes a clean copy of the repository in a new directory: a clone of HEAD, or with tree the files of the
@@ -83,7 +72,7 @@ func Fresh(root string, tree bool) (string, error) {
 // measured command, in document order. A command that needs a socket on a host that forbids one is UNRUN.
 func RunCommands(ctx context.Context, dir string, o Options) Outcome {
 	var res Outcome
-	netOK, netErr := LoopbackAllowed()
+	netOK, netErr := runner.LoopbackAllowed()
 	if !netOK {
 		fmt.Fprintf(o.Out, "remark: this host refuses a loopback listener (%v); every command marked `net` or `serve` is UNRUN\n", netErr)
 	}
@@ -115,7 +104,7 @@ func (r *Outcome) pass(o Options, file string, line int, what string) {
 }
 
 type server struct {
-	cmd *exec.Cmd
+	bg  *runner.Background
 	log *bytes.Buffer
 }
 
@@ -247,64 +236,45 @@ func unmetOne(need string) string {
 	return ""
 }
 
+// runShell runs a block with the environment of this process; see runner.RunShell.
 func runShell(ctx context.Context, dir, script string, timeout time.Duration) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "sh", "-ec", script)
-	cmd.Dir = dir
-	// stdout alone is the measurement a number is read from; stderr is kept apart and shown only on failure.
-	var outBuf, errBuf bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &outBuf, &errBuf
-	if err := cmd.Run(); err != nil {
-		return outBuf.String() + errBuf.String(), err
-	}
-	return outBuf.String(), nil
+	return runner.RunShell(ctx, dir, nil, script, timeout)
 }
+
+// serveWait is how long a serve block has to answer its URL; stopGrace is how long it has to exit after SIGTERM.
+const (
+	serveWait = 3 * time.Minute
+	stopGrace = 5 * time.Second
+	servePoll = 300 * time.Millisecond
+)
 
 func startServer(dir string, b *Block, o Options) (*server, error) {
 	s := &server{log: &bytes.Buffer{}}
-	s.cmd = exec.Command("sh", "-ec", b.Script)
-	s.cmd.Dir = dir
-	s.cmd.Stdout, s.cmd.Stderr = s.log, s.log
-	s.cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	if err := s.cmd.Start(); err != nil {
+	cmd := runner.Shell(context.Background(), dir, nil, b.Script)
+	cmd.Stdout, cmd.Stderr = s.log, s.log
+	bg, err := runner.Start(cmd)
+	if err != nil {
 		return nil, fmt.Errorf("the server could not start: %v", err)
 	}
-	exited := make(chan error, 1)
-	go func() { exited <- s.cmd.Wait() }()
+	s.bg = bg
 	url := b.Option("wait")
 	if url == "" {
 		s.stop()
 		return nil, fmt.Errorf("a `serve` block must name the URL that shows it is up, as wait=<url>")
 	}
-	deadline := time.Now().Add(3 * time.Minute)
-	client := &http.Client{Timeout: 2 * time.Second}
-	for time.Now().Before(deadline) {
-		select {
-		case err := <-exited:
-			return nil, fmt.Errorf("the server exited before it answered %s (%v):\n%s", url, err, tail(s.log.String(), 20))
-		default:
-		}
-		if resp, err := client.Get(url); err == nil {
-			resp.Body.Close()
-			if resp.StatusCode == http.StatusOK {
-				return s, nil
-			}
-		}
-		time.Sleep(300 * time.Millisecond)
+	switch bg.WaitUp(context.Background(), url, serveWait, servePoll) {
+	case runner.Up:
+		return s, nil
+	case runner.Ended:
+		exit, _ := bg.Exited()
+		s.stop() // a child the block started may outlive it
+		return nil, fmt.Errorf("the server exited before it answered %s (%v):\n%s", url, exit, tail(s.log.String(), 20))
 	}
 	s.stop()
 	return nil, fmt.Errorf("the server did not answer 200 on %s within 3 minutes:\n%s", url, tail(s.log.String(), 20))
 }
 
-func (s *server) stop() {
-	if s.cmd == nil || s.cmd.Process == nil {
-		return
-	}
-	_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGTERM)
-	time.Sleep(500 * time.Millisecond)
-	_ = syscall.Kill(-s.cmd.Process.Pid, syscall.SIGKILL)
-}
+func (s *server) stop() { s.bg.Stop(stopGrace) }
 
 func firstLine(s string) string {
 	for _, l := range strings.Split(s, "\n") {

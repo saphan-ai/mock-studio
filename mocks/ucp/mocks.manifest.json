@@ -1,0 +1,33 @@
+{
+  "contract": "mocks.adapter/v1",
+  "name": "ucp-mock",
+  "version": "0.1.0",
+  "description": "An SMS centre that speaks EMI-UCP 4.6 over raw TCP: sessions, short message submission, alerts and delivery notifications, with declared rejections.",
+  "protocols": ["tcp"],
+  "control": { "url": "http://127.0.0.1:9101" },
+  "settings": [
+    {
+      "name": "reject_submit", "type": "string", "default": "none",
+      "allowed": ["none", "01", "02", "03", "04", "05", "06", "07", "08", "23", "24"], "scope": "run",
+      "description": "Every submission (operation 51) is answered with a negative acknowledgement carrying this error code; none accepts them. 01 checksum, 02 syntax, 03 operation not supported, 04 operation not allowed, 05 call barring active, 06 address invalid, 07 authentication failure, 08 legitimisation code failure, 23 message type not supported, 24 message too long.",
+      "effect": { "protocol": "tcp", "value": "06", "expect": { "tcp_reply": "30312f30303033332f522f35312f4e2f30362f41644320696e76616c69642f4642" } }
+    },
+    {
+      "name": "latency_ms", "type": "integer", "default": 0, "minimum": 0, "maximum": 10000, "scope": "run",
+      "description": "Milliseconds every acknowledgement is held back."
+    },
+    {
+      "name": "delivery_notification", "type": "string", "default": "off", "allowed": ["off", "delivered", "not-delivered"], "scope": "run",
+      "description": "After an accepted submission the mock sends a delivery notification (operation 53) on the same connection: delivered, or not delivered. off sends none."
+    }
+  ],
+  "safe_fields": ["operation", "role", "session_type", "text_length", "ack", "error_code", "delivery_status"],
+  "conformance": {
+    "probe": {
+      "tcp": {
+        "send": "30312f30303036362f4f2f35312f303030303030303030312f303030303030303030322f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f332f2f37303639364536372f3544",
+        "framing": { "start": "02", "end": "03" }
+      }
+    }
+  }
+}

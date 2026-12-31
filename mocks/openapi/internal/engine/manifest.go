@@ -196,6 +196,34 @@ func truncateRunes(s string, n int) string {
 
 func ptr(f float64) *float64 { return &f }
 
+// appendScenarios adds each boolean scenario the document declares. The name has to be free:
+// the generated settings already occupy status_code, delay_ms and fail_rate, and the operation_status. and
+// operation_example. prefixes are reserved for the settings generated from the document's operations.
+func appendScenarios(m *Manifest, doc *oas.Document, probeOp *oas.Operation, taken map[string]bool) error {
+	for _, sc := range doc.Scenarios {
+		if !fieldNamePattern.MatchString(sc.Name) || taken[sc.Name] ||
+			strings.HasPrefix(sc.Name, OperationStatusPrefix) || strings.HasPrefix(sc.Name, OperationExamplePrefix) {
+			return fmt.Errorf("the scenario setting %q is not a free setting name matching %s", sc.Name, fieldNamePattern)
+		}
+		taken[sc.Name] = true
+		desc := sc.Description
+		if desc == "" {
+			desc = fmt.Sprintf("When on, the named operations answer %d, the status the document declares for this setting.", sc.Status)
+		}
+		decl := SettingDecl{
+			Name: sc.Name, Description: truncate(desc, maxDescription), Type: "boolean", Default: false, Scope: "run",
+		}
+		for _, id := range sc.Operations {
+			if id == probeOp.ID {
+				decl.Effect = &Effect{Protocol: "http", Value: true, Expect: EffectExpect{HTTPStatus: sc.Status}}
+				break
+			}
+		}
+		m.Settings = append(m.Settings, decl)
+	}
+	return nil
+}
+
 // BuildManifest derives the manifest a mock serves from the document and the configuration. The same inputs give the
 // same bytes, so `manifest` and the served manifest are one document.
 func BuildManifest(doc *oas.Document, cfg Config) (*Manifest, map[string]string, map[string]string, error) {
@@ -244,6 +272,9 @@ func BuildManifest(doc *oas.Document, cfg Config) (*Manifest, map[string]string,
 	names := map[string]string{}        // operationId → status setting name
 	exampleNames := map[string]string{} // operationId → example setting name, for operations with named examples
 	taken := map[string]bool{SettingStatusCode: true, SettingDelayMS: true, SettingFailRate: true}
+	if err := appendScenarios(m, doc, probeOp, taken); err != nil {
+		return nil, nil, nil, err
+	}
 	for _, op := range doc.Ops {
 		name := settingName(op.ID, taken)
 		names[op.ID] = name

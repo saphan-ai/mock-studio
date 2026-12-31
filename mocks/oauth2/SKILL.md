@@ -30,27 +30,38 @@ are shown only by the control surface. All names below are fictional.
 
 From `mocks/oauth2` in the mock-studio repository (loopback addresses only):
 
+<!-- example serve from=skill -->
 ```
 go run ./cmd/oauth2-mock serve --control 127.0.0.1:9100
 ```
 
 Open one run on a port you choose. The run is the listener. The answer lists the run's clients and their secrets:
 
+<!-- example open-a-scope ports=18081 -->
 ```
-curl -s -X POST http://127.0.0.1:9100/_mock/v1/scopes -H 'Content-Type: application/json' -d '{"run_id":"acme-example-run-1","listener":{"protocol":"http","host":"127.0.0.1","port":18081}}'
+curl -sf -X POST http://127.0.0.1:9100/_mock/v1/scopes -H 'Content-Type: application/json' -d '{"run_id":"acme-example-run-1","listener":{"protocol":"http","host":"127.0.0.1","port":18081}}'
 ```
 
 The same list is available later with `curl -s http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/clients`.
-Close the run with `curl -s -X DELETE http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1`.
 
 ## Call it
 
-Put the client's id and the secret from the control surface in `CLIENT_ID` and `CLIENT_SECRET`, then:
+The client's id and the secret come from the control surface. Each command block of this skill is a new shell, so
+this one reads them itself (the default client is `test-client`) and puts them in `CLIENT_ID` and `CLIENT_SECRET`:
 
+<!-- example get-a-token ports=18081 -->
 ```
-curl -s -X POST http://127.0.0.1:18081/token -d grant_type=client_credentials -d client_id="$CLIENT_ID" -d client_secret="$CLIENT_SECRET"
-curl -s http://127.0.0.1:18081/.well-known/jwks.json
-curl -s http://127.0.0.1:18081/.well-known/oauth-authorization-server
+CLIENT_ID=test-client
+CLIENT_SECRET=$(curl -sf http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/clients | sed -n 's/.*"client_secret": *"\([^"]*\)".*/\1/p')
+curl -sf -X POST http://127.0.0.1:18081/token -d grant_type=client_credentials -d client_id="$CLIENT_ID" -d client_secret="$CLIENT_SECRET"
+```
+
+The key set and the server metadata need no client:
+
+<!-- example read-the-keys ports=18081 -->
+```
+curl -sf http://127.0.0.1:18081/.well-known/jwks.json
+curl -sf http://127.0.0.1:18081/.well-known/oauth-authorization-server
 ```
 
 - The token is an ES256 JWT with `iss` (the run's base URL), `sub`, `aud`, `client_id`, `iat`, `exp`, `jti` and, if you
@@ -60,13 +71,29 @@ curl -s http://127.0.0.1:18081/.well-known/oauth-authorization-server
 - Other errors follow RFC 6749 section 5.2: `invalid_request` (not a form, repeated parameter, no `grant_type`),
   `unsupported_grant_type`, `invalid_scope`. Every token response says `Cache-Control: no-store`.
 
+A wrong secret, once in the form body and once in HTTP Basic, prints the status each gets (the first is `400`, the second `401`):
+
+<!-- example wrong-secret ports=18081 -->
+```
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:18081/token -d grant_type=client_credentials -d client_id=test-client -d client_secret=wrong-secret-example
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:18081/token -u test-client:wrong-secret-example -d grant_type=client_credentials
+```
+
+```output
+400
+401
+```
+
 ## Header enrichment
 
 Turn it on for the run, then send the header with a token request from a client that authenticates:
 
+<!-- example header-enrichment ports=18081 -->
 ```
-curl -s -X PUT http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/settings -H 'Content-Type: application/json' -d '{"header_enrichment":true}'
-curl -s -X POST http://127.0.0.1:18081/token -H 'X-Enriched-Subject: subscriber-example-1' -d grant_type=client_credentials -d client_id="$CLIENT_ID" -d client_secret="$CLIENT_SECRET"
+CLIENT_ID=test-client
+CLIENT_SECRET=$(curl -sf http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/clients | sed -n 's/.*"client_secret": *"\([^"]*\)".*/\1/p')
+curl -sf -X PUT http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/settings -H 'Content-Type: application/json' -d '{"header_enrichment":true}'
+curl -sf -X POST http://127.0.0.1:18081/token -H 'X-Enriched-Subject: subscriber-example-1' -d grant_type=client_credentials -d client_id="$CLIENT_ID" -d client_secret="$CLIENT_SECRET"
 ```
 
 The token's `sub` is then `subscriber-example-1` and it carries `"header_enriched": true`. Without the header, or with the
@@ -83,16 +110,48 @@ setting off, `sub` is the client id. The value must be 1 to 128 printable ASCII 
 | `latency_ms` | every call waits this long first (up to 10000) | `0` (off) |
 
 Set them with `PUT /_mock/v1/scopes/{run_id}/settings`; reset with `POST /_mock/v1/scopes/{run_id}/reset` (which also
-makes new secrets). Each injected failure emits a `fault.injected` event.
+makes new secrets). Each injected failure emits a `fault.injected` event. A run that answers `503` to every call, then
+goes back to its defaults (the status of the token call is printed):
+
+<!-- example fail-every-call ports=18081 -->
+```
+curl -sf -X PUT http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/settings -H 'Content-Type: application/json' -d '{"error_status":503}' > /dev/null
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:18081/token -d grant_type=client_credentials -d client_id=test-client -d client_secret=any-secret-example
+curl -sf -X POST http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/reset > /dev/null
+```
+
+```output
+503
+```
 
 ## See what happened
+
+The event stream never ends by itself, so the plain command is not run by the skill check:
 
 ```
 curl -s -N 'http://127.0.0.1:9100/_mock/v1/events?run_id=acme-example-run-1'
 ```
 
+To look for one call and stop, bound the stream with `-m` and let `grep -m1` end it at the first line it wants. The
+block ends with the status of that `grep`, so a call that never arrives fails it:
+
+<!-- example see-the-call ports=18081 -->
+```
+curl -s -N -m 5 'http://127.0.0.1:9100/_mock/v1/events?run_id=acme-example-run-1' | grep -m1 '"path":"/.well-known/jwks.json"' > /dev/null &
+sleep 1
+curl -sf http://127.0.0.1:18081/.well-known/jwks.json > /dev/null
+wait $!
+```
+
 One `mocks.event/v1` JSON object per `data:` line. Payloads carry only the declared safe fields: `method`, `path`,
 `grant_type`, `client_id`, `scope`. No secret, token or header is exported, and the log never holds one.
+
+## Close the run
+
+<!-- example close-the-run -->
+```
+curl -sf -X DELETE http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1
+```
 
 ## Prove the mock still conforms
 

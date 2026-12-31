@@ -5,3 +5,6 @@ mocks/s3/internal/s3mock/sigv4_test.go:18 secret-entropy AWS's published documen
 mocks/dns/settings_test.go:54 ipv4-not-reserved a test row checking the DNS mock refuses an address outside the reserved ranges
 mocks/dns/settings_test.go:69 ipv4-not-reserved a test row checking the DNS mock refuses an address outside the reserved ranges
 mocks/scim/filter.go:11 ipv4-not-reserved an RFC 7644 section number in a comment, not an address
+mocks/ucp/mocks.manifest.json:13 secret-entropy the hex of a fixed UCP reply frame the conformance probe expects, not a secret
+mocks/ucp/mocks.manifest.json:28 secret-entropy the hex of a fixed UCP probe frame the conformance suite sends, not a secret
+mocks/oidc/package-lock.json secret-entropy package integrity hashes are public checksums of open-source packages, not secrets

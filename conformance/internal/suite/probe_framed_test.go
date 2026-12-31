@@ -70,7 +70,7 @@ func listenAndHold(t *testing.T) string {
 	return ln.Addr().String()
 }
 
-// TestProbeFramedSendsDecodedBytesOnTheWire is the F1 reproduction: send = "70696e67ff"
+// TestProbeFramedSendsDecodedBytesOnTheWire reproduces the non-printable byte case: send = "70696e67ff"
 // decodes to 0x70 0x69 0x6e 0x67 0xff; 0xff is not a printable ASCII byte and could never
 // be hex text on the wire. The wire must carry the decoded bytes, and the reply must come
 // back hex-encoded for comparison against the manifest's tcp_reply.

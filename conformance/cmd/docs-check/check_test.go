@@ -284,7 +284,7 @@ func TestForeignIPv6AddressIsNamed(t *testing.T) {
 	}
 }
 
-// Negative control for the loopback and suite-check claims: the sentences the review found false are named when written again.
+// Negative control for the loopback and suite-check claims: sentences known to be false are named when written again.
 func TestRetiredClaimsAreNamed(t *testing.T) {
 	dir := copyDocs(t)
 	mutate(t, dir, "SECURITY.md", func(s string) string {
@@ -294,7 +294,7 @@ func TestRetiredClaimsAreNamed(t *testing.T) {
 		return strings.Replace(s, "They listen on the local machine,", "The mocks listen on loopback only,", 1)
 	})
 	fs := StaticCheck(dir)
-	wantFinding(t, fs, "SECURITY.md", "each protection below is a check in the suite", "README.md", "listen on loopback only", "the scim and mcp mocks refuse a host")
+	wantFinding(t, fs, "SECURITY.md", "each protection below is a check in the suite", "README.md", "listen on loopback only", "only the dns, mcp, oauth2, oidc, scim, soap and ucp mocks refuse a host that is not loopback; the other five bind")
 	if len(fs) != 2 {
 		t.Fatalf("exactly the two sentences are named, got:\n%s", messages(fs))
 	}

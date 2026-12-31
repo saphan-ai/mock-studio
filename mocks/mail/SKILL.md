@@ -16,10 +16,14 @@ listener and its own empty mailbox, so two runs never see each other's mail. All
 
 ## Start it
 
+Install the one dependency once with `pip install -r requirements.txt` (it is `cryptography`; where pip refuses to
+touch the system Python, use a virtual environment or your system's `python3-cryptography` package). Then, from the
+repository root:
+
+<!-- example serve -->
 ```
-cd mocks/mail   # from the repository root: the package has no installer, so it runs from its own directory
-pip install -r requirements.txt
-python -m mail_mock serve --control 127.0.0.1:19100
+cd mocks/mail   # the package has no installer, so it runs from its own directory
+python3 -m mail_mock serve --control 127.0.0.1:19100
 ```
 
 The control endpoint (`/_mock/v1`, `spec/MOCK_ADAPTER_V1.md` section 4) is for the core and for setup. Your
@@ -89,6 +93,7 @@ or an event; the log keeps the header name and `[REDACTED]`.
 
 Send with `smtplib` (STARTTLS and AUTH), find the mail by Message-ID with `imaplib`, assert on the event.
 
+<!-- example send-and-find-the-mail -->
 ```python
 import imaplib
 import json
@@ -157,10 +162,13 @@ fails with `550` (`smtplib.SMTPRecipientsRefused` when it is the only one) and t
 
 ## Check the mock itself
 
+With the mock serving on `127.0.0.1:19100`; both commands exit 0 when everything passes:
+
+<!-- example check-the-mock -->
 ```
 # from the repository root (not from mocks/mail)
-python -m unittest discover -s mocks/mail -v
-go -C conformance run ./cmd/mocks-conformance --manifest ../mocks/mail/mocks.manifest.json
+python3 -m unittest discover -s mocks/mail -v
+go -C conformance run ./cmd/mocks-conformance --control http://127.0.0.1:19100
 ```
 
 ## Limits (read before trusting a green run)

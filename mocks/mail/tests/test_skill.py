@@ -66,7 +66,7 @@ class SkillTest(unittest.TestCase):
     def test_the_start_command_names_the_directory_it_runs_from_and_works_from_there(self) -> None:
         block = fenced_block("Start it")
         self.assertRegex(block, r"(?m)^cd mocks/mail\b")
-        self.assertIn("python -m mail_mock serve --control 127.0.0.1:19100", block)
+        self.assertIn("python3 -m mail_mock serve --control 127.0.0.1:19100", block)
         proc = subprocess.run(
             [sys.executable, "-m", "mail_mock", "serve", "--help"],
             cwd=REPO_ROOT / doc_directory(block), capture_output=True, text=True, timeout=EXIT_SECONDS,
@@ -76,8 +76,8 @@ class SkillTest(unittest.TestCase):
     def test_the_check_commands_say_they_run_from_the_repository_root_and_do_from_there(self) -> None:
         block = fenced_block("Check the mock itself")
         self.assertIn("from the repository root", block)
-        self.assertIn("python -m unittest discover -s mocks/mail -v", block)
-        self.assertIn("go -C conformance run ./cmd/mocks-conformance --manifest ../mocks/mail/mocks.manifest.json", block)
+        self.assertIn("python3 -m unittest discover -s mocks/mail -v", block)
+        self.assertIn("go -C conformance run ./cmd/mocks-conformance --control http://127.0.0.1:19100", block)
         proc = subprocess.run(
             [sys.executable, "-m", "unittest", "discover", "-s", "mocks/mail", "-k", "test_readme_is_at_most_fifteen_lines"],
             cwd=REPO_ROOT, capture_output=True, text=True, timeout=EXIT_SECONDS,

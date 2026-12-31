@@ -18,6 +18,7 @@ scope per run: one HTTP listener with its own buckets, its own settings and its 
 
 From `mocks/s3`:
 
+<!-- example serve from=skill -->
 ```
 go run ./cmd/s3-mock serve --control 127.0.0.1:9100
 ```
@@ -26,8 +27,61 @@ The control endpoint (`/_mock/v1/...`, spec §4) is for the core, not for tests.
 (`POST /_mock/v1/scopes`) and hands your code the listener's host and port. Check the mock yourself
 with the conformance suite, from the repository root, while it runs:
 
+<!-- example conformance -->
 ```
-go -C conformance run ./cmd/mocks-conformance --manifest ../mocks/s3/mocks.manifest.json
+go -C conformance run ./cmd/mocks-conformance --control http://127.0.0.1:9100
+```
+
+## Worked example: put an object, read it, see it throttled
+
+Run from any directory, with the mock serving on `127.0.0.1:9100`. The requests are signed by `curl --aws-sigv4`
+with the fictional default credentials; the first command opens the run, whose S3 endpoint is then
+`http://127.0.0.1:18080`.
+
+<!-- example open-a-run ports=18080 -->
+```
+curl -s -X POST http://127.0.0.1:9100/_mock/v1/scopes -d '{"run_id":"demo-run","listener":{"protocol":"http","host":"127.0.0.1","port":18080}}'
+```
+
+```output
+{"listener":{"protocol":"http","host":"127.0.0.1","port":18080},"run_id":"demo-run"}
+```
+
+Create a bucket and put an object (the body is `hello`; its `ETag` is the MD5 `5d41402abc4b2a76b9719d911017c592`):
+
+<!-- example put-an-object -->
+```
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT --user AKIAEXAMPLEKEY000001:exampleSecretAccessKey0000000000EXAMPLEKEY --aws-sigv4 aws:amz:us-east-1:s3 http://127.0.0.1:18080/acme-example-data
+curl -s -o /dev/null -w '%{http_code}\n' -X PUT --user AKIAEXAMPLEKEY000001:exampleSecretAccessKey0000000000EXAMPLEKEY --aws-sigv4 aws:amz:us-east-1:s3 -H 'x-amz-content-sha256: UNSIGNED-PAYLOAD' --data-binary 'hello' http://127.0.0.1:18080/acme-example-data/greeting.txt
+```
+
+```output
+200
+200
+```
+
+Read it back:
+
+<!-- example get-the-object -->
+```
+curl -s --user AKIAEXAMPLEKEY000001:exampleSecretAccessKey0000000000EXAMPLEKEY --aws-sigv4 aws:amz:us-east-1:s3 http://127.0.0.1:18080/acme-example-data/greeting.txt
+```
+
+```output
+hello
+```
+
+Throttle the run with the `slow_down` setting; the same read now answers `503` (S3's `SlowDown`):
+
+<!-- example throttle-the-run -->
+```
+curl -s -X PUT http://127.0.0.1:9100/_mock/v1/scopes/demo-run/settings -d '{"slow_down":true}' > /dev/null
+curl -s -o /dev/null -w '%{http_code}\n' --user AKIAEXAMPLEKEY000001:exampleSecretAccessKey0000000000EXAMPLEKEY --aws-sigv4 aws:amz:us-east-1:s3 http://127.0.0.1:18080/acme-example-data/greeting.txt
+curl -s -X POST http://127.0.0.1:9100/_mock/v1/scopes/demo-run/reset
+```
+
+```output
+503
 ```
 
 ## Point your code at it
@@ -42,7 +96,7 @@ go -C conformance run ./cmd/mocks-conformance --manifest ../mocks/s3/mocks.manif
 
 ## What it serves
 
-| operation | notes |
+| S3 call | notes |
 |---|---|
 | ListBuckets, CreateBucket, HeadBucket, DeleteBucket | `BucketNotEmpty` while objects remain |
 | PutObject, GetObject, HeadObject, DeleteObject | `ETag` is the body's MD5; `Content-MD5` checked (`BadDigest`, `InvalidDigest`); `Range` with `206` and `416 InvalidRange` |
@@ -81,6 +135,7 @@ lists header and query-parameter names, never values.
 
 From `mocks/s3`:
 
+<!-- example test-the-mock from=skill -->
 ```
 go test -count=1 ./...
 ```

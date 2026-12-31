@@ -33,14 +33,16 @@ A SOAP service that serves a bundled neutral example WSDL (`examples/charge.wsdl
 
 From `mocks/soap` in the mock-studio repository (loopback addresses only):
 
+<!-- example serve from=skill -->
 ```
 go run ./cmd/soap-mock serve --control 127.0.0.1:9100
 ```
 
 Open one run on a port you choose. The run is the listener: every call to that port belongs to that run.
 
+<!-- example open-a-scope ports=18080 -->
 ```
-curl -s -X POST http://127.0.0.1:9100/_mock/v1/scopes -H 'Content-Type: application/json' -d '{"run_id":"acme-example-run-1","listener":{"protocol":"http","host":"127.0.0.1","port":18080}}'
+curl -sf -X POST http://127.0.0.1:9100/_mock/v1/scopes -H 'Content-Type: application/json' -d '{"run_id":"acme-example-run-1","listener":{"protocol":"http","host":"127.0.0.1","port":18080}}'
 ```
 
 Close it when done: `curl -s -X DELETE http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1`.
@@ -50,8 +52,9 @@ Close it when done: `curl -s -X DELETE http://127.0.0.1:9100/_mock/v1/scopes/acm
 `GET http://127.0.0.1:18080/?wsdl` returns the WSDL, its service addresses pointed at this listener. A SOAP
 call is a `POST` to any path (the WSDL names `/soap`).
 
+<!-- example call-charge ports=18080 -->
 ```
-curl -s http://127.0.0.1:18080/soap -H 'Content-Type: text/xml; charset=utf-8' -H 'SOAPAction: "urn:example:charge:v1/Charge"' -d '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><c:ChargeRequest xmlns:c="urn:example:charge:v1"><c:accountRef>acct-example-1</c:accountRef><c:amount>4.50</c:amount><c:currency>EUR</c:currency></c:ChargeRequest></soapenv:Body></soapenv:Envelope>'
+curl -sf http://127.0.0.1:18080/soap -H 'Content-Type: text/xml; charset=utf-8' -H 'SOAPAction: "urn:example:charge:v1/Charge"' -d '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><c:ChargeRequest xmlns:c="urn:example:charge:v1"><c:accountRef>acct-example-1</c:accountRef><c:amount>4.50</c:amount><c:currency>EUR</c:currency></c:ChargeRequest></soapenv:Body></soapenv:Envelope>'
 ```
 
 - The SOAP version is the one the envelope's namespace names, and the answer uses the same version:
@@ -66,9 +69,19 @@ curl -s http://127.0.0.1:18080/soap -H 'Content-Type: text/xml; charset=utf-8' -
 
 Settings are set per run through the control surface; the next SOAP call obeys them.
 
+<!-- example script-a-failure ports=18080 -->
 ```
-curl -s -X PUT http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/settings -H 'Content-Type: application/json' -d '{"insufficient_balance":true}'
+curl -sf -X PUT http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/settings -H 'Content-Type: application/json' -d '{"insufficient_balance":true}' > /dev/null
+curl -s -o "${TMPDIR:-/tmp}/soap-fault.xml" -w '%{http_code}\n' http://127.0.0.1:18080/soap -H 'Content-Type: text/xml; charset=utf-8' -H 'SOAPAction: "urn:example:charge:v1/Charge"' -d '<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><c:ChargeRequest xmlns:c="urn:example:charge:v1"><c:accountRef>acct-example-1</c:accountRef><c:amount>4.50</c:amount><c:currency>EUR</c:currency></c:ChargeRequest></soapenv:Body></soapenv:Envelope>'
+grep -q InsufficientBalance "${TMPDIR:-/tmp}/soap-fault.xml"
+curl -sf -X POST http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/reset > /dev/null
 ```
+
+```output
+500
+```
+
+The call is answered with HTTP 500 and the declared fault (the block fails if the fault is not in the answer).
 
 | setting | meaning | off |
 |---|---|---|
@@ -82,8 +95,28 @@ Each injected failure emits a `fault.injected` event.
 
 ## See what happened
 
+The event stream never ends by itself, so the plain command is not run by the skill check:
+
 ```
 curl -s -N 'http://127.0.0.1:9100/_mock/v1/events?run_id=acme-example-run-1'
+```
+
+To look for one call and stop, bound the stream with `-m` and let `grep -m1` end it at the first line it wants. The
+block ends with the status of that `grep`, so a call that never arrives fails it:
+
+<!-- example see-the-call ports=18080 -->
+```
+curl -s -N -m 5 'http://127.0.0.1:9100/_mock/v1/events?run_id=acme-example-run-1' | grep -m1 '"kind":"request.received"' > /dev/null &
+sleep 1
+curl -sf 'http://127.0.0.1:18080/?wsdl' > /dev/null
+wait $!
+```
+
+Close the run when done:
+
+<!-- example close-the-run -->
+```
+curl -sf -X DELETE http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1
 ```
 
 One `mocks.event/v1` JSON object per `data:` line: `request.received`, `response.sent`, `fault.injected`,

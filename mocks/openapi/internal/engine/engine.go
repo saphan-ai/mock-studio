@@ -29,11 +29,11 @@ type Options struct {
 
 // Engine is one running mock: a manifest, a control surface and the scopes opened through it.
 type Engine struct {
-	doc        *oas.Document
-	man        *Manifest
-	manJSON    []byte
-	opSettings map[string]string // operationId → status setting name
-	// exampleSettings is operationId → example setting name, for the operations that have named examples.
+	doc             *oas.Document
+	man             *Manifest
+	manJSON         []byte
+	opSettings      map[string]string
+	scenarios       []appliedScenario
 	exampleSettings map[string]string
 	opts            Options
 	log             *logger
@@ -64,7 +64,7 @@ func New(doc *oas.Document, opts Options) (*Engine, error) {
 		opts.KeepAlive = defaultKeepAlive
 	}
 	e := &Engine{
-		doc: doc, man: man, manJSON: man.JSON(), opSettings: names, exampleSettings: exampleNames, opts: opts,
+		doc: doc, man: man, manJSON: man.JSON(), opSettings: names, scenarios: scenarioIndex(doc), exampleSettings: exampleNames, opts: opts,
 		log: &logger{w: opts.Log}, hub: newHub(), ids: newIDs(),
 		safe: map[string]bool{}, scopes: map[string]*scope{},
 	}
@@ -118,6 +118,26 @@ func (e *Engine) publish(ev Event) {
 		ev.Summary = ev.Summary[:maxSummary]
 	}
 	e.hub.publish(ev.RunID, encodeEvent(ev))
+}
+
+// appliedScenario is one boolean scenario while a mock is serving.
+type appliedScenario struct {
+	name   string
+	status int
+	ops    map[string]bool
+}
+
+// scenarioIndex copies the document's scenarios into the form the call path reads.
+func scenarioIndex(doc *oas.Document) []appliedScenario {
+	out := make([]appliedScenario, 0, len(doc.Scenarios))
+	for _, sc := range doc.Scenarios {
+		ops := make(map[string]bool, len(sc.Operations))
+		for _, id := range sc.Operations {
+			ops[id] = true
+		}
+		out = append(out, appliedScenario{name: sc.Name, status: sc.Status, ops: ops})
+	}
+	return out
 }
 
 // listenerSpec is the listener the core assigns to a run.

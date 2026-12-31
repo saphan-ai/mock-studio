@@ -59,9 +59,18 @@ paging, `Terminating` namespaces, controllers (a deployment creates no pods), ad
 
 ## Run it
 
+Run both from the repository root. The first stays in the foreground:
+
+<!-- example serve -->
 ```sh
 go -C mocks/kubernetes run ./cmd/kubernetes-mock serve --control 127.0.0.1:9100
-go -C conformance run ./cmd/mocks-conformance --manifest ../mocks/kubernetes/mocks.manifest.json
+```
+
+Prove the mock to the conformance suite while it serves (exit 0 means every check passed):
+
+<!-- example conformance -->
+```sh
+go -C conformance run ./cmd/mocks-conformance --control http://127.0.0.1:9100
 ```
 
 `serve --control` prints the control URL on stdout and the request log on stderr. A core opens a scope with
@@ -115,6 +124,7 @@ headers and configmap data keys. A name that looks secret (`password`, `token`, 
 The `steps` block is run line by line by `TestSkillWorkedExampleRuns`; `$CONTROL`, `$SCOPE`, `$PORT` are the mock's
 addresses and `$RV` is the `resourceVersion` of the last list. `WATCH` opens a stream, `EXPECT` reads from it.
 
+<!-- example create-deployment-and-drop-watch -->
 ```steps
 POST $CONTROL/_mock/v1/scopes {"run_id":"demo-run","listener":{"protocol":"http","host":"127.0.0.1","port":$PORT}}
 GET $SCOPE/apis/apps/v1/namespaces/default/deployments

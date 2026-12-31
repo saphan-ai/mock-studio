@@ -1,0 +1,86 @@
+{
+  "contract": "mocks.adapter/v1",
+  "name": "mcp-mock",
+  "version": "0.1.0",
+  "description": "A free mock MCP server: tools, resources and prompts over Streamable HTTP, with tool results, failures and latency as scenario settings.",
+  "protocols": [
+    "http"
+  ],
+  "control": {
+    "url": "http://127.0.0.1:9100"
+  },
+  "settings": [
+    {
+      "name": "http_status",
+      "description": "HTTP status every call to the MCP endpoint is answered with; anything but 200 is a transport fault and no JSON-RPC result is produced.",
+      "type": "integer",
+      "default": 200,
+      "minimum": 200,
+      "maximum": 599,
+      "scope": "run",
+      "effect": {
+        "expect": {
+          "http_status": 503
+        },
+        "protocol": "http",
+        "value": 503
+      }
+    },
+    {
+      "name": "tool_error",
+      "description": "Forces every tools/call to fail: 'result' answers a tool result with isError true, 'rpc' answers a JSON-RPC error, 'none' leaves each tool as declared.",
+      "type": "string",
+      "default": "none",
+      "allowed": [
+        "none",
+        "result",
+        "rpc"
+      ],
+      "scope": "run"
+    },
+    {
+      "name": "tool_latency_ms",
+      "description": "Milliseconds every tools/call waits before it answers; 0 leaves each tool's own latency_ms.",
+      "type": "integer",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 10000,
+      "scope": "run"
+    },
+    {
+      "name": "tools",
+      "description": "JSON array of the tools this scope serves: name, description, inputSchema, result (text), structured, error {kind result|rpc, message, code}, latency_ms.",
+      "type": "string",
+      "default": "[{\"name\":\"lookup_widget\",\"description\":\"Look up a fictional widget by id.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"id\":{\"type\":\"string\"}},\"required\":[\"id\"]},\"result\":\"Widget w-100 is in stock (12 units).\"}]",
+      "scope": "run"
+    },
+    {
+      "name": "resources",
+      "description": "JSON array of the resources this scope serves: uri, name, description, mimeType, text.",
+      "type": "string",
+      "default": "[{\"uri\":\"mock://docs/handbook\",\"name\":\"handbook\",\"description\":\"A fictional handbook page.\",\"mimeType\":\"text/plain\",\"text\":\"Welcome to the fictional handbook.\"}]",
+      "scope": "run"
+    },
+    {
+      "name": "prompts",
+      "description": "JSON array of the prompts this scope serves: name, description, arguments [{name, description, required}], messages [{role, text}]; {{argument}} in a text is replaced.",
+      "type": "string",
+      "default": "[{\"name\":\"greet\",\"description\":\"Greets a person.\",\"arguments\":[{\"name\":\"who\",\"description\":\"Who to greet.\",\"required\":true}],\"messages\":[{\"role\":\"user\",\"text\":\"Say hello to {{who}}.\"}]}]",
+      "scope": "run"
+    }
+  ],
+  "safe_fields": [
+    "method",
+    "tool",
+    "http_method"
+  ],
+  "conformance": {
+    "probe": {
+      "http": {
+        "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}",
+        "method": "POST",
+        "path": "/mcp"
+      }
+    }
+  }
+}

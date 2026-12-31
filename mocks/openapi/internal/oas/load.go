@@ -28,12 +28,13 @@ var versionPattern = regexp.MustCompile(`^3\.[01]\.[0-9]+(-.+)?$`)
 
 // Document is a loaded OpenAPI 3.x document, ready to route requests.
 type Document struct {
-	OpenAPI  string
-	Title    string
-	Version  string
-	BasePath string // the path of the first server, without a trailing slash; "" when it has none
-	Routes   []*Route
-	Ops      []*Operation // every operation, ordered by path template then method
+	OpenAPI   string
+	Title     string
+	Version   string
+	BasePath  string // the path of the first server, without a trailing slash; "" when it has none
+	Routes    []*Route
+	Ops       []*Operation      // every operation, ordered by path template then method
+	Scenarios []ScenarioSetting // boolean scenarios from x-scenario-settings; nil when the document declares none
 
 	root  any
 	order keyOrder // the document's own order of each `examples` mapping
@@ -181,6 +182,9 @@ func build(root any, order keyOrder) (*Document, error) {
 	}
 	if len(d.Ops) == 0 {
 		return nil, errors.New("the document declares no operation under \"paths\"")
+	}
+	if err := d.readScenarios(top); err != nil {
+		return nil, err
 	}
 	return d, nil
 }

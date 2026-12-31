@@ -50,7 +50,7 @@ func compileAll() {
 	c := jsonschema.NewCompiler()
 	c.Draft = jsonschema.Draft2020
 	// The published bytes compile as they are: Appendix A states the non-zero trace-id rule
-	// as a 32-hex pattern plus `not` const all-zero, which RE2 accepts (W0 amended 2026-10-29).
+	// as a 32-hex pattern plus `not` const all-zero, which RE2 accepts.
 	sources := map[string][]byte{EventID: eventSchema, ManifestID: manifestSchema, RefusalID: refusalSchema}
 	for id, raw := range sources {
 		if err := c.AddResource(id, bytes.NewReader(raw)); err != nil {

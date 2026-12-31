@@ -21,25 +21,58 @@ Not covered: the referrers API, signatures, attestations, garbage collection, to
 Run from the repository root. The control address is only for the core or for you; the registry
 itself listens on the address you give each run.
 
+<!-- example serve -->
 ```
-go -C mocks/oci build -o /tmp/oci-mock ./cmd/oci-mock
-/tmp/oci-mock serve --control 127.0.0.1:9100
+go -C mocks/oci run ./cmd/oci-mock serve --control 127.0.0.1:9100
 ```
 
-It prints `control=http://127.0.0.1:9100`. Open a run (a registry on `127.0.0.1:5000`) and close it:
+It prints `control=http://127.0.0.1:9100`. Open a run (a registry on `127.0.0.1:5000`; `DELETE /_mock/v1/scopes/demo-run` closes it):
 
+<!-- example open-a-run ports=5000 -->
 ```
 curl -s -X POST http://127.0.0.1:9100/_mock/v1/scopes -H 'Content-Type: application/json' -d '{"run_id":"demo-run","listener":{"protocol":"http","host":"127.0.0.1","port":5000}}'
-curl -s -X DELETE http://127.0.0.1:9100/_mock/v1/scopes/demo-run
+```
+
+```output
+{"listener":{"protocol":"http","host":"127.0.0.1","port":5000},"run_id":"demo-run"}
 ```
 
 Then point a client at `127.0.0.1:5000` over plain HTTP, for example `skopeo copy --dest-tls-verify=false docker://alpine docker://127.0.0.1:5000/acme-example/app:v1`.
-Use fictional repository names such as `acme-example/app`.
+Use fictional repository names such as `acme-example/app`. The registry answers its version check with an empty object:
+
+<!-- example ping-the-registry -->
+```
+curl -s http://127.0.0.1:5000/v2/
+```
+
+```output
+{}
+```
 
 ## Make it misbehave (settings)
 
+<!-- example demand-a-login -->
 ```
-curl -s -X PUT http://127.0.0.1:9100/_mock/v1/scopes/demo-run/settings -H 'Content-Type: application/json' -d '{"auth_required":true}'
+curl -s -X PUT http://127.0.0.1:9100/_mock/v1/scopes/demo-run/settings -H 'Content-Type: application/json' -d '{"auth_required":true}' > /dev/null
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5000/v2/
+curl -s -o /dev/null -w '%{http_code}\n' -u acme-user:acme-example-password http://127.0.0.1:5000/token
+```
+
+```output
+401
+200
+```
+
+`rate_limit` counts every `/v2/` request of the last 60 seconds, so after the calls above a limit of 1 refuses the next one:
+
+<!-- example rate-limit-the-registry -->
+```
+curl -s -X PUT http://127.0.0.1:9100/_mock/v1/scopes/demo-run/settings -H 'Content-Type: application/json' -d '{"auth_required":false,"rate_limit":1}' > /dev/null
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:5000/v2/
+```
+
+```output
+429
 ```
 
 | setting | meaning | what the client sees |
@@ -59,6 +92,7 @@ and blob bytes are never logged and never in an event.
 
 ## Check the mock itself
 
+<!-- example conformance -->
 ```
 go -C conformance run ./cmd/mocks-conformance --control http://127.0.0.1:9100
 ```

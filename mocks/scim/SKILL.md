@@ -30,6 +30,7 @@ addresses.
 
 From `mocks/scim` in the mock-studio repository (loopback addresses only):
 
+<!-- example serve from=skill -->
 ```
 go run ./cmd/scim-mock serve --control 127.0.0.1:9100
 ```
@@ -37,8 +38,13 @@ go run ./cmd/scim-mock serve --control 127.0.0.1:9100
 Open one run on a port you choose, from any directory. The run is the listener: every call to that port
 belongs to that run.
 
+<!-- example open-a-run ports=18080 -->
 ```
 curl -s -X POST http://127.0.0.1:9100/_mock/v1/scopes -H 'Content-Type: application/json' -d '{"run_id":"acme-example-run-1","listener":{"protocol":"http","host":"127.0.0.1","port":18080}}'
+```
+
+```output
+{"listener":{"protocol":"http","host":"127.0.0.1","port":18080},"run_id":"acme-example-run-1"}
 ```
 
 Close it when done: `curl -s -X DELETE http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1`.
@@ -47,9 +53,17 @@ Close it when done: `curl -s -X DELETE http://127.0.0.1:9100/_mock/v1/scopes/acm
 
 The SCIM base is `http://127.0.0.1:18080` (a `/v2` or `/scim/v2` prefix is also accepted).
 
+The first call creates a user (`-f` makes curl exit non-zero on an error status); the second lists the users
+that match a filter and prints how many there are:
+
+<!-- example create-and-filter-a-user -->
 ```
-curl -s -X POST http://127.0.0.1:18080/Users -H 'Content-Type: application/scim+json' -d '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"alice@acme-example.test","displayName":"Alice Example","password":"example-only"}'
-curl -s -G http://127.0.0.1:18080/Users --data-urlencode 'filter=userName sw "alice" and active eq true' --data-urlencode 'count=10'
+curl -sf -X POST http://127.0.0.1:18080/Users -H 'Content-Type: application/scim+json' -d '{"schemas":["urn:ietf:params:scim:schemas:core:2.0:User"],"userName":"alice@acme-example.test","displayName":"Alice Example","password":"example-only"}' > /dev/null
+curl -sf -G http://127.0.0.1:18080/Users --data-urlencode 'filter=userName sw "alice" and active eq true' --data-urlencode 'count=10' | grep -o '"totalResults":[0-9]*'
+```
+
+```output
+"totalResults":1
 ```
 
 Supported: `POST/GET/PUT/PATCH/DELETE` on `/Users` and `/Groups`; `filter` with `eq ne co sw ew gt ge lt le pr`, `and`,
@@ -68,8 +82,17 @@ path, including `emails[type eq "work"].value`; `/ServiceProviderConfig`, `/Sche
 
 Settings are set per run through the control surface; the next SCIM call obeys them.
 
+<!-- example force-a-503 -->
 ```
-curl -s -X PUT http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/settings -H 'Content-Type: application/json' -d '{"error_status":503}'
+curl -s -X PUT http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/settings -H 'Content-Type: application/json' -d '{"error_status":503}' > /dev/null
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/Users
+curl -s -X POST http://127.0.0.1:9100/_mock/v1/scopes/acme-example-run-1/reset
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:18080/Users
+```
+
+```output
+503
+200
 ```
 
 | setting | meaning | off |
@@ -83,8 +106,16 @@ Each injected failure emits a `fault.injected` event.
 
 ## See what happened
 
+The stream is live, so connect first and make the call while it is open. This block exits 0 only if the
+`request.received` event for the call arrives within five seconds (`grep -m1` stops at the first match);
+for a stream you read by hand, drop the `-m 5` and the `grep`:
+
+<!-- example see-the-request-event -->
 ```
-curl -s -N 'http://127.0.0.1:9100/_mock/v1/events?run_id=acme-example-run-1'
+curl -s -N -m 5 'http://127.0.0.1:9100/_mock/v1/events?run_id=acme-example-run-1' | grep -m1 '"kind":"request.received"' > /dev/null &
+sleep 1
+curl -s -o /dev/null http://127.0.0.1:18080/Users
+wait $!
 ```
 
 One `mocks.event/v1` JSON object per `data:` line: `request.received`, `response.sent`, `fault.injected`,
@@ -96,8 +127,9 @@ the log says only whether an `Authorization` header was present.
 
 From the repository root:
 
+<!-- example conformance -->
 ```
-go -C conformance run ./cmd/mocks-conformance --manifest ../mocks/scim/mocks.manifest.json
+go -C conformance run ./cmd/mocks-conformance --control http://127.0.0.1:9100
 ```
 
 It must end with `fail=0`. Run it while the mock serves on `127.0.0.1:9100`.

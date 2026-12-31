@@ -56,9 +56,9 @@ var retiredClaims = []struct{ phrase, truth string }{
 	{"each protection below is a check in the suite",
 		"the suite checks only the protections that name check ids; the others are spec or contribution rules, or what some mocks do"},
 	{"listen on loopback only",
-		"only the scim and mcp mocks refuse a host that is not loopback; the other five bind the host they are given"},
+		"only the dns, mcp, oauth2, oidc, scim, soap and ucp mocks refuse a host that is not loopback; the other five bind the host they are given"},
 	{"the mocks listen on loopback,",
-		"only the scim and mcp mocks refuse a host that is not loopback; the other five bind the host they are given"},
+		"only the dns, mcp, oauth2, oidc, scim, soap and ucp mocks refuse a host that is not loopback; the other five bind the host they are given"},
 	{"everything uses loopback only",
 		"the commands use 127.0.0.1; that is not a property the mocks enforce"},
 }

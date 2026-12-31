@@ -227,18 +227,35 @@ func (e *Engine) checkSettings(body map[string]any) *refusal {
 			}
 			continue
 		}
-		f, isNum := body[n].(float64)
-		if !isNum || (d.Type == "integer" && f != float64(int64(f))) {
-			return &refusal{
-				Message:    fmt.Sprintf("The setting %q takes a value of type %s and the whole request was refused; send a value of that type.", n, d.Type),
-				ReasonCode: "setting-type-invalid",
-			}
+		if ref := settingValueRefused(n, d, body[n]); ref != nil {
+			return ref
 		}
-		if (d.Minimum != nil && f < *d.Minimum) || (d.Maximum != nil && f > *d.Maximum) {
-			return &refusal{
-				Message:    fmt.Sprintf("The value %v of the setting %q is outside %v to %v and the whole request was refused; send a value inside that range.", f, n, *d.Minimum, *d.Maximum),
-				ReasonCode: "setting-out-of-range",
-			}
+	}
+	return nil
+}
+
+// settingValueRefused reports a value the setting's type or range does not allow.
+func settingValueRefused(name string, d SettingDecl, v any) *refusal {
+	if d.Type == "boolean" {
+		if _, ok := v.(bool); ok {
+			return nil
+		}
+		return &refusal{
+			Message:    fmt.Sprintf("The setting %q takes a value of type %s and the whole request was refused; send a value of that type.", name, d.Type),
+			ReasonCode: "setting-type-invalid",
+		}
+	}
+	f, isNum := v.(float64)
+	if !isNum || (d.Type == "integer" && f != float64(int64(f))) {
+		return &refusal{
+			Message:    fmt.Sprintf("The setting %q takes a value of type %s and the whole request was refused; send a value of that type.", name, d.Type),
+			ReasonCode: "setting-type-invalid",
+		}
+	}
+	if (d.Minimum != nil && f < *d.Minimum) || (d.Maximum != nil && f > *d.Maximum) {
+		return &refusal{
+			Message:    fmt.Sprintf("The value %v of the setting %q is outside %v to %v and the whole request was refused; send a value inside that range.", f, name, *d.Minimum, *d.Maximum),
+			ReasonCode: "setting-out-of-range",
 		}
 	}
 	return nil

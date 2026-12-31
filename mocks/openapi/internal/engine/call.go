@@ -192,10 +192,15 @@ func violationSummary(v []oas.Violation) string {
 	return s
 }
 
-// fault finds the setting that changes this call's answer: an operation's status, the global status, then fail_rate.
+// fault selects an operation status, scenario, global status, then fail_rate.
 func (s *scope) fault(op *oas.Operation, settings reading) (string, int, bool) {
 	if name := s.e.opSettings[op.ID]; settings.numbers[name] >= MinForceStatus {
 		return name, int(settings.numbers[name]), true
+	}
+	for _, sc := range s.e.scenarios {
+		if settings.flags[sc.name] && sc.ops[op.ID] {
+			return sc.name, sc.status, true
+		}
 	}
 	if settings.numbers[SettingStatusCode] >= MinForceStatus {
 		return SettingStatusCode, int(settings.numbers[SettingStatusCode]), true

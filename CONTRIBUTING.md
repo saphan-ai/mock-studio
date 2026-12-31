@@ -16,8 +16,8 @@ suite in line with the specification need no prior discussion.
 
 ## Adding a mock
 
-A mock lives in its own directory under `mocks/<name>/`, with its own `go.mod`,
-and ships:
+A mock lives in its own directory under `mocks/<name>/`, with its own build file
+(`go.mod`, `package.json`, `requirements.txt`), and ships:
 
 1. a `mocks.manifest.json` that declares it;
 2. a `README.md` that says which part of the real system it imitates, and which

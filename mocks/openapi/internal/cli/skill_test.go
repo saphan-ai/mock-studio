@@ -117,3 +117,29 @@ func TestExampleReadmeAgreesWithTheSkill(t *testing.T) {
 		t.Error("the README does not name the directory its commands run from")
 	}
 }
+
+// TestSkillDigestRefusesAnEdit is B1 end to end: skill --digest must refuse to stamp a file whose
+// generated lines differ from what the spec and the manifest now generate, naming the line,
+// instead of recording the edit as the baseline the next regenerate would drop.
+func TestSkillDigestRefusesAnEdit(t *testing.T) {
+	_, spec, manifest, skill := tree(t)
+	args := []string{"skill", "--spec", spec, "--manifest", manifest, "--out", skill}
+	if code, _, _ := runCLI(t, args...); code != ExitOK {
+		t.Fatalf("skill exited %d", code)
+	}
+	text, _ := os.ReadFile(skill)
+	tampered := strings.Replace(string(text), "## Errors and what to do", "PERSON-NOTE-r4\n## Errors and what to do", 1)
+	if tampered == string(text) {
+		t.Fatal("the errors heading was not found to edit")
+	}
+	if err := os.WriteFile(skill, []byte(tampered), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, e := runCLI(t, append(args, "--digest")...)
+	if code == ExitOK || !strings.Contains(e, "line ") || !strings.Contains(e, "PERSON-NOTE-r4") {
+		t.Fatalf("--digest after a person's edit exited %d without naming the line: %s", code, e)
+	}
+	if after, _ := os.ReadFile(skill); !bytes.Equal(after, []byte(tampered)) {
+		t.Fatalf("--digest changed the file")
+	}
+}

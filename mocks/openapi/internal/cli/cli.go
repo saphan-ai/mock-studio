@@ -31,6 +31,7 @@ const (
 	usage               = `usage:
   openapi-mock serve    --spec <file> --name <mock-name> --control <host:port> [--control-url <url>] [--safe-field <name>]... [--verbose]
   openapi-mock manifest --spec <file> --name <mock-name> --control-url <url> [--out <file>] [--safe-field <name>]...
+  openapi-mock skill    --spec <file> --manifest <file> --out <SKILL.md> [--check | --digest] [--root <repository root>]
 `
 )
 
@@ -50,8 +51,10 @@ func Run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return serve(ctx, args[1:], stdout, stderr)
 	case "manifest":
 		return manifest(args[1:], stdout, stderr)
+	case "skill":
+		return skill(args[1:], stdout, stderr)
 	}
-	_, _ = fmt.Fprintf(stderr, "openapi-mock: %q is not a command; use serve or manifest.\n%s", args[0], usage)
+	_, _ = fmt.Fprintf(stderr, "openapi-mock: %q is not a command; use serve, manifest or skill.\n%s", args[0], usage)
 	return ExitRefused
 }
 

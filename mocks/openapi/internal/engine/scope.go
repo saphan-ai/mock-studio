@@ -111,14 +111,13 @@ func (s *scope) applySettings(body map[string]any) map[string]any {
 	return out
 }
 
-// reading is the scope's settings as one call saw them: the numbers and the strings from one moment, so a change that
-// lands while the call waits is seen whole or not at all.
+// reading is one call's snapshot of numeric, boolean and text settings.
 type reading struct {
 	numbers map[string]float64
+	flags   map[string]bool
 	text    map[string]string
 }
 
-// example is the example key the setting names, or "" when the call answers with the first.
 func (r reading) example(setting string) string {
 	if v := r.text[setting]; v != ExampleReset {
 		return v
@@ -129,11 +128,13 @@ func (r reading) example(setting string) string {
 func (s *scope) snapshot() reading {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	out := reading{numbers: make(map[string]float64, len(s.settings)), text: map[string]string{}}
+	out := reading{numbers: make(map[string]float64, len(s.settings)), flags: map[string]bool{}, text: map[string]string{}}
 	for k, v := range s.settings {
 		switch x := v.(type) {
 		case float64:
 			out.numbers[k] = x
+		case bool:
+			out.flags[k] = x
 		case string:
 			out.text[k] = x
 		}

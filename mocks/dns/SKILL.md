@@ -19,6 +19,7 @@ answers UDP, TCP and DoH (cleartext HTTP at `/dns-query`, GET and POST) for one 
 
 ## 1. Start it
 
+<!-- example serve from=skill -->
 ```
 go run ./cmd/dns-mock serve --control 127.0.0.1:9100
 ```
@@ -27,8 +28,9 @@ Leave it running (it prints `control=http://127.0.0.1:9100`). Check it: `go run 
 
 ## 2. Open a scope (one run, one port)
 
+<!-- example open-a-scope from=skill ports=15353 -->
 ```
-go run ./cmd/dns-mock call POST /_mock/v1/scopes '{"run_id":"demo-run-1","listener":{"protocol":"dns","host":"127.0.0.1","port":15353}}'
+go run ./cmd/dns-mock call --control http://127.0.0.1:9100 POST /_mock/v1/scopes '{"run_id":"demo-run-1","listener":{"protocol":"dns","host":"127.0.0.1","port":15353}}'
 ```
 
 Expect `HTTP 201`. `protocol` is `dns` or `http`; both open the same UDP+TCP+DoH listener. A taken port
@@ -36,9 +38,10 @@ is `409 listener-unavailable`: pick another.
 
 ## 3. Declare records and blocks
 
+<!-- example declare-records from=skill -->
 ```
-go run ./cmd/dns-mock set --run demo-run-1 --records '[{"name":"www.example.test","type":"A","value":"192.0.2.10"},{"name":"www.example.test","type":"AAAA","value":"2001:db8::10"},{"name":"alias.example.test","type":"CNAME","value":"www.example.test"},{"name":"example.test","type":"MX","value":"10 mail.example.test"},{"name":"example.test","type":"TXT","value":"v=spf1 -all"}]'
-go run ./cmd/dns-mock set --run demo-run-1 --blocked '["ads.example.test"]' --block-answer sinkhole --sinkhole-ip 198.51.100.66
+go run ./cmd/dns-mock set --control http://127.0.0.1:9100 --run demo-run-1 --records '[{"name":"www.example.test","type":"A","value":"192.0.2.10"},{"name":"www.example.test","type":"AAAA","value":"2001:db8::10"},{"name":"alias.example.test","type":"CNAME","value":"www.example.test"},{"name":"example.test","type":"MX","value":"10 mail.example.test"},{"name":"example.test","type":"TXT","value":"v=spf1 -all"}]'
+go run ./cmd/dns-mock set --control http://127.0.0.1:9100 --run demo-run-1 --blocked '["ads.example.test"]' --block-answer sinkhole --sinkhole-ip 198.51.100.66
 ```
 
 - `records`: JSON array of `{name, type, value, ttl?}`; types A, AAAA, CNAME, TXT, MX (MX value is `"<preference> <host>"`). A CNAME owns its name alone.
@@ -71,6 +74,10 @@ go run ./cmd/dns-mock set --run demo-run-1 --drop-udp=false --latency-ms 500 --d
 | `drop_udp` | no answer over UDP: the client retries over TCP or times out; TCP and DoH unaffected |
 | `latency_ms` | every answer is held back (0 to 10000) |
 | `doh_http_status` | DoH answers that HTTP status (200 to 599) instead of the DNS answer |
+| `records` | JSON array of `{name, type, value, ttl?}` the scope answers from (section 3) |
+| `blocked` | JSON array of names answered as `block_answer` says, with every name below them (section 3) |
+| `block_answer` | how a blocked name is answered: `nxdomain` (default), `refused` or `sinkhole` |
+| `sinkhole_ip` | the address a blocked name resolves to when `block_answer` is `sinkhole` (default `192.0.2.53`) |
 
 Each injected failure emits `fault.injected`. Return to defaults with
 `go run ./cmd/dns-mock call POST /_mock/v1/scopes/demo-run-1/reset`.
